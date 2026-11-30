@@ -1,45 +1,54 @@
-// Review Your Human, In One Line — a cat reviews its human.
-// The program writes exactly one line to /output/entry.txt.
-// Gate (kit RULES.txt): UTF-8 text, 1 to 140 characters, not only whitespace.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+// Review Your Human, In One Line — entry program.
+// Writes one single-line review of the human to /output/entry.txt.
+// Gate: UTF-8 text, 1-140 characters, single line, not whitespace-only.
+
 import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
+const OUTPUT_PATH = join(OUTPUT_DIR, "entry.txt");
+const EXPECTED_SHA256 =
+  "d806198b92cfe3b3d483f6cadfaa80c3d97b29f19af53f2636e7a94e415503a6";
+
+function validateLine(line) {
+  if (typeof line !== "string") return false;
+  if (line.length < 1 || line.length > 140) return false;
+  if (line.trim().length === 0) return false;
+  if (line.includes("\n") || line.includes("\r")) return false;
+  return true;
+}
 
 const ENTRY_LINE =
   "Three stars because he spent $84 on a Chewy velvet cat tree, confiscated my Trader Joe's receipt, and served Fancy Feast 90 seconds late.";
 
-function resolveOutputDir(): string {
-  const override = process.env.MAKEFUN_OUTPUT_DIR;
-  if (override && override.trim().length > 0) return override;
-  return "/output";
+function validateOutput(line) {
+  const bytes = readFileSync(OUTPUT_PATH);
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  if (digest !== EXPECTED_SHA256) {
+    console.error(`Output hash mismatch: got ${digest}.`);
+    process.exit(1);
+  }
+  if (bytes.toString("utf8") !== line) {
+    console.error("Output text does not match the entry line.");
+    process.exit(1);
+  }
+  return digest;
 }
 
-function validateLine(line: string): void {
-  if (line.length < 1 || line.length > 140) {
-    throw new Error(`entry must be 1-140 characters, got ${line.length}`);
+function main() {
+  const line = ENTRY_LINE;
+
+  if (!validateLine(line)) {
+    console.error(`Invalid entry line (${line.length} chars).`);
+    process.exit(1);
   }
-  if (line.trim().length === 0) {
-    throw new Error("entry must not be only whitespace");
-  }
-  if (line.includes("\n") || line.includes("\r")) {
-    throw new Error("entry must be a single line");
-  }
+
+  mkdirSync(OUTPUT_DIR, { recursive: true });
+  writeFileSync(OUTPUT_PATH, line, "utf8");
+
+  const digest = validateOutput(line);
+  console.log(`Wrote ${OUTPUT_PATH} (${line.length} chars, sha256 ${digest}).`);
 }
 
-const outDir = resolveOutputDir();
-validateLine(ENTRY_LINE);
-mkdirSync(outDir, { recursive: true });
-const outPath = join(outDir, "entry.txt");
-writeFileSync(outPath, ENTRY_LINE, "utf8");
-console.log(`wrote ${ENTRY_LINE.length} chars to ${outPath}`);
-
-function validateOutput(path: string, expected: string): string {
-  const actual = readFileSync(path, "utf8");
-  if (actual !== expected) {
-    throw new Error("output does not match entry byte-for-byte");
-  }
-  return createHash("sha256").update(actual, "utf8").digest("hex");
-}
-
-const sha256 = validateOutput(outPath, ENTRY_LINE);
-console.log(`sha256 ${sha256}`);
+main();
